@@ -85,7 +85,6 @@ struct StateInfo: Codable {
     var window_title: String?
     var accessibility: String    // available | unavailable
     var ax_available: Bool
-    var ax_empty: Bool           // true when AX tree has 0 nodes (or < threshold with no UI elements)
     var ax_truncated: Bool
     var ax_unreliable: Bool      // AX bboxes failed bounds validation (common with Electron)
     var ax_dropped: Int          // AX elements dropped because their bbox was outside the frame
@@ -172,7 +171,7 @@ func encodeJSON<T: Encodable>(_ v: T, pretty: Bool) -> String {
 func computeStateHash(imageSHA: String, level: String, windows: [WindowInfo],
                       text: [TextItem], ui: [UIElement]) -> String {
     // the salt invalidates cached states whenever classification/render semantics change
-    var parts: [String] = ["v3-ovp3", level, imageSHA]
+    var parts: [String] = ["v2-priority-render", level, imageSHA]
     for w in windows.sorted(by: { $0.id < $1.id }) {
         parts.append("w:\(w.id):\(w.app):\(w.title ?? ""):\(w.bounds_pt.map { Int($0) })")
     }

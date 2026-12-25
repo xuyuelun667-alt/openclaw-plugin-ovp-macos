@@ -50,7 +50,6 @@ enum TextRenderer {
         }
         head += " | alert=\(m.class_counts.alert) error=\(m.class_counts.error) focus=\(m.class_counts.focus)"
         head += " result=\(m.class_counts.result) fg=\(m.class_counts.foreground)"
-        if s.state.ax_empty { head += " | AX: empty → fallback:ocr" }
         head += " | truncated=\(m.truncated)"
         out.append(head)
 
