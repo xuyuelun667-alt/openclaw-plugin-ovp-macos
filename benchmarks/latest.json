@@ -4,25 +4,25 @@
   "runs": 5,
   "warm": false,
   "latency_ms": {
-    "min": 639.2,
-    "p50": 644.6,
-    "p95": 668.6,
-    "max": 668.6,
-    "mean": 651.0
+    "min": 192.1,
+    "p50": 837.0,
+    "p95": 881.4,
+    "max": 881.4,
+    "mean": 592.3
   },
   "chars": {
-    "min": 613,
-    "p50": 617,
-    "p95": 631,
-    "max": 631,
-    "mean": 619.2
+    "min": 631,
+    "p50": 631,
+    "p95": 633,
+    "max": 633,
+    "mean": 631.4
   },
   "tokens_estimate": {
     "min": 158,
-    "p50": 161,
-    "p95": 163,
-    "max": 163,
-    "mean": 161
+    "p50": 158,
+    "p95": 159,
+    "max": 159,
+    "mean": 158.2
   },
   "ui_elements": {
     "min": 0,
@@ -41,6 +41,6 @@
   "escalation": [
     "none"
   ],
-  "sample_headline": "source=live_screen app=Antigravity window=\"Ovp 3.0 改造派工单 - Outside o...\" | dialog=0 text=70 shown=1 ui=8 AX: unreliable focused=AXTextArea \"Message input\" | alert=1 error=0 focus=1 result=0 fg=29 | truncated=true",
+  "sample_headline": "source=live_screen app=Terminal window=\"xu — ovp ◂ Python benchmarks/run_bench.py --n 5 — 120×30\" | dialog=0 text=94 shown=10 ui=10 AX: unreliable focused=AXTextArea \"shell\" | alert=5 error=5 focus=35 result=0 fg=1 | truncated=true",
   "note": "token estimate: CJK codepoints ×1, other chars ÷4; screen content is never written to disk"
 }

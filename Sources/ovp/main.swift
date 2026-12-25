@@ -102,7 +102,7 @@ let rest = Array(argv.dropFirst())
 
 switch cmd {
 case "version":
-    out("ovp 0.3.0")
+    out("ovp 0.3.1")
 
 case "help", "--help", "-h":
     out(usage)

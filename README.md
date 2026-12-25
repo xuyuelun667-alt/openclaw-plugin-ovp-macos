@@ -73,7 +73,7 @@ MORE: truncated=true hidden=text:28 ui:0 reg:6 dup:0 noise:4 | query: --grep <s>
 ESCALATE: vlm:possible_dialog | local state is insufficient here; an opt-in vision call can resolve it.
 ```
 
-**0.3.0 headline flags** (new — the ones this list exists to make visible):
+**0.3.x headline flags** (new — the ones this list exists to make visible):
 
 | Flag | Meaning |
 |---|---|
