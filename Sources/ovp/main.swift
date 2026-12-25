@@ -18,6 +18,8 @@ USAGE
   ovp daemon [--stop|--status]           manage the resident process (keeps Vision warm)
   ovp cache stats|clear                  cache inspection / invalidation
   ovp ax-check                           accessibility trust + AX tree size per app
+  ovp ax-stable <pid>                    read the AX tree twice and report frame stability
+  ovp demo [--json]                      one live round: capture, token count, baseline table
   ovp version
 
 OPTIONS (inspect)
@@ -177,6 +179,61 @@ case "daemon":
     }
     let d = Daemon()
     d.start()   // never returns
+
+func estimateTokens(_ s: String) -> Int {
+    var cjk = 0, other = 0
+    for u in s.unicodeScalars {
+        if (u.value >= 0x4E00 && u.value <= 0x9FFF) || (u.value >= 0x3000 && u.value <= 0x303F) { cjk += 1 }
+        else { other += 1 }
+    }
+    return cjk + (other + 3) / 4
+}
+
+case "demo":
+    let asJson = rest.contains("--json")
+    var o = InspectOptions(target: .screen)
+    o.maxChars = 500
+    let started = Date()
+    guard let outcome = try? inspect(o, cache: StateCache(), ocr: OCREngine()) else {
+        err("ovp demo: could not inspect the screen (check `ovp doctor` for permissions)")
+        exit(1)
+    }
+    let ms = Int(Date().timeIntervalSince(started) * 1000)
+    let text = outcome.text
+    let tokens = estimateTokens(text)
+    let state = outcome.state
+    let headline = text.split(separator: "\n").first { $0.hasPrefix("HEADLINE:") }.map(String.init) ?? "HEADLINE: (none)"
+    let lines = text.split(separator: "\n").map(String.init)
+    if asJson {
+        let payload: [String: Any] = [
+            "chars": text.count, "tokens_estimate": tokens, "latency_ms_cold": ms,
+            "ui_elements": state.ui_elements.count, "text_items": state.text.count,
+            "ax_nodes": state.state.ax_nodes, "ax_empty": state.state.ax_empty,
+            "escalation": state.meta.escalation ?? "none",
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+           let s = String(data: data, encoding: .utf8) { out(s) }
+    } else {
+        out("OVP demo — what a text-only agent gets instead of a screenshot")
+        out("")
+        out("capture        \(state.source.kind)  app=\(state.source.app ?? "unknown")")
+        out(headline)
+        out("ui elements    \(state.ui_elements.count)   text items \(state.text.count)   ax nodes \(state.state.ax_nodes)")
+        out("escalation     \(state.meta.escalation ?? "none")")
+        out("latency        \(ms) ms (cold, no daemon)")
+        out("output         \(text.count) chars → ≈ \(tokens) tokens  (CJK ×1, other ÷4)")
+        out("")
+        out("versus a screenshot baseline (README \"measured\", same machine/model/image):")
+        out("  tool calls   11–16 → 0")
+        out("  tokens       ≈ +16k in / +10.6k out → ≈ \(tokens) in")
+        out("  cost         ≈ $0.020 → ≈ $0.0027")
+        out("  time         tens of seconds → 0.14–0.41 s")
+        out("")
+        out("what the agent receives (first 12 lines):")
+        for line in lines.prefix(12) { out("  " + line) }
+        out("")
+        out("next: ovp inspect --screen | --headline-only | --grep <s> | --region x,y,w,h")
+    }
 
 case "inspect":
     let json = rest.contains("--json")

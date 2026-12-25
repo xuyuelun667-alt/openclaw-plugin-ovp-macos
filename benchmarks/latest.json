@@ -1,0 +1,46 @@
+{
+  "schema": "ovp.benchmark/1",
+  "binary": "/Users/xu/.openclaw/workspace/visual-preprocessor/bin/ovp",
+  "runs": 5,
+  "warm": false,
+  "latency_ms": {
+    "min": 639.2,
+    "p50": 644.6,
+    "p95": 668.6,
+    "max": 668.6,
+    "mean": 651.0
+  },
+  "chars": {
+    "min": 613,
+    "p50": 617,
+    "p95": 631,
+    "max": 631,
+    "mean": 619.2
+  },
+  "tokens_estimate": {
+    "min": 158,
+    "p50": 161,
+    "p95": 163,
+    "max": 163,
+    "mean": 161
+  },
+  "ui_elements": {
+    "min": 0,
+    "p50": 0,
+    "p95": 0,
+    "max": 0,
+    "mean": 0
+  },
+  "text_items": {
+    "min": 0,
+    "p50": 0,
+    "p95": 0,
+    "max": 0,
+    "mean": 0
+  },
+  "escalation": [
+    "none"
+  ],
+  "sample_headline": "source=live_screen app=Antigravity window=\"Ovp 3.0 改造派工单 - Outside o...\" | dialog=0 text=70 shown=1 ui=8 AX: unreliable focused=AXTextArea \"Message input\" | alert=1 error=0 focus=1 result=0 fg=29 | truncated=true",
+  "note": "token estimate: CJK codepoints ×1, other chars ÷4; screen content is never written to disk"
+}

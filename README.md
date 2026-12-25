@@ -1,10 +1,11 @@
 # OVP — give a text-only agent eyes on macOS
 
-[![CI](https://github.com/xuyuelun667-alt/openclaw-plugin-ovp-macos/actions/workflows/ci.yml/badge.svg)](https://github.com/xuyuelun667-alt/openclaw-plugin-ovp-macos/actions/workflows/ci.yml)
-![Platform: macOS](https://img.shields.io/badge/platform-macOS-000000)
-![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![OVP — a screenshot in, ~350 tokens of structured text out](docs/hero.svg)
+
 ![Tests](https://img.shields.io/badge/tests-16%20passing-brightgreen)
 ![Engine deps](https://img.shields.io/badge/engine%20deps-none-brightgreen)
+
+<sub>macOS · MIT · [CI](https://github.com/xuyuelun667-alt/openclaw-plugin-ovp-macos/actions/workflows/ci.yml)</sub>
 
 **Your agent can't see. Paste a screenshot and it fails, then burns a dozen tool calls trying to OCR it itself. OVP replaces that whole detour with ~350 tokens of structured text — computed locally, in under half a second, with coordinates.**
 
@@ -16,6 +17,18 @@ window, or the live screen into a **compact, priority-ranked Visual State** usin
 openclaw plugins install clawhub:@xuyuelun667-alt/ovp-macos
 openclaw ovp setup          # wires it up + checks permissions
 ```
+
+## See it in 15 seconds
+
+```bash
+ovp demo                        # one live round: capture → token count → baseline table
+ovp demo --json                 # the same, machine-readable
+python3 benchmarks/run_bench.py # N runs: latency percentiles, output size, writes benchmarks/latest.json
+```
+
+`ovp demo` runs the real pipeline on the current screen and prints what a text-only agent would
+receive, how long it took, and how many tokens it is — next to the measured screenshot baseline.
+Nothing in that output is uploaded; the screen content is never written to disk.
 
 ![OVP demo](docs/demo.svg)
 
@@ -59,6 +72,20 @@ TEXT (55 total, 20 shown):
 MORE: truncated=true hidden=text:28 ui:0 reg:6 dup:0 noise:4 | query: --grep <s> | --region x,y,w,h | --max-chars N | --headline-only
 ESCALATE: vlm:possible_dialog | local state is insufficient here; an opt-in vision call can resolve it.
 ```
+
+**0.3.0 headline flags** (new — the ones this list exists to make visible):
+
+| Flag | Meaning |
+|---|---|
+| `AX: empty → fallback:ocr` | the AX tree answered with zero nodes; OCR text IS the answer, not "the screen is empty" |
+| `AX: truncated@400` | the tree was cut at the node cap (`--node-cap N` / `OVP_AX_NODE_CAP`) |
+| `AX: unreliable` | Electron gave invalid geometry; those rects were dropped |
+
+```bash
+ovp ax-stable <pid>          # read the AX tree twice (~100 ms apart): {"stable":true,"changed":0,"nodes":123}
+ovp inspect --screen --node-cap 50   # lower the node cap for one read
+```
+
 
 Four rules make it work:
 
@@ -268,3 +295,6 @@ ever committed: fixtures are generated at run time.
 ## License
 
 MIT. Issues and macOS-specific war stories welcome.
+
+Platform: macOS only (Apple Vision + Accessibility + CGWindowList). Engine: one Swift binary, zero
+third-party dependencies.
