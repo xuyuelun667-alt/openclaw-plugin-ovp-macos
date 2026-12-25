@@ -21,6 +21,7 @@ struct InspectOptions {
     var grep: String? = nil
     var region: [Int]? = nil
     var withMeta: Bool = false
+    var nodeCap: Int? = nil     // overrides the level default (400 fast / 1500 normal)
 
     var renderOptions: TextRenderer.Options {
         TextRenderer.Options(maxChars: maxChars, headlineOnly: headlineOnly,
@@ -125,7 +126,9 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
     }
     if axPid > 0 {
         let budget = opt.level == "fast" ? 300 : 800
-        let cap2 = opt.level == "fast" ? 400 : 1500
+        let levelCap = opt.level == "fast" ? 400 : 1500
+        let envCap = Int(ProcessInfo.processInfo.environment["OVP_AX_NODE_CAP"] ?? "")
+        let cap2 = opt.nodeCap ?? envCap ?? levelCap
         var restrict: CGRect? = nil
         if case .window = opt.target { restrict = rawWindows.first?.boundsPt }
         ax = readAX(pid: axPid, screen: cap.screen, budgetMs: budget, nodeCap: cap2, restrictPt: restrict)
@@ -230,6 +233,8 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
     let state = StateInfo(app: appName, window_title: windowTitle, accessibility: accessibility,
                           ax_available: ax.available, ax_truncated: ax.truncated,
                           ax_unreliable: ax.unreliable, ax_dropped: ax.dropped, ax_nodes: ax.nodes,
+                          ax_empty: ax.available && ax.nodes == 0,
+                          ax_node_cap: opt.nodeCap ?? (opt.level == "fast" ? 400 : 1500),
                           windows: windows, focused: ax.focused)
 
     let hash = computeStateHash(imageSHA: cap.image.sha256, level: opt.level,

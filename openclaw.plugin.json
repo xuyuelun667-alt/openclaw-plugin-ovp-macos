@@ -2,7 +2,7 @@
   "id": "ovp-macos",
   "name": "OVP Visual Preprocessor (macOS)",
   "description": "Gives text-only OpenClaw agents eyes on macOS: local OCR + Accessibility structure compressed into a priority-ranked Visual State, so a screenshot costs ~350 tokens instead of a screenshot-reading detour.",
-  "version": "0.2.0",
+  "version": "3.0.0",
   "contracts": {
     "mediaUnderstandingProviders": [
       "ovp-macos"
@@ -35,7 +35,10 @@
       },
       "level": {
         "type": "string",
-        "enum": ["fast", "normal"],
+        "enum": [
+          "fast",
+          "normal"
+        ],
         "default": "normal",
         "description": "fast = OCR + windows + Accessibility, no CV region segmentation."
       },

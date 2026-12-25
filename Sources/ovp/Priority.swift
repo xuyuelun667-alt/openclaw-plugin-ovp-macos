@@ -42,7 +42,10 @@ enum Priority {
     static let dialogWords = ["确定", "取消", "好", "关闭", "是否", "继续", "警告", "提示", "确认",
                               "ok", "cancel", "continue", "quit", "close", "alert", "allow", "deny"]
     // substrings that strongly imply a modal surface (used with substring matching)
-    static let dialogHints = ["dialog", "警告", "错误", "弹窗", "模态", "modal"]
+    static let dialogHints = ["dialog", "警告", "错误", "弹窗", "模态", "modal",
+                              // macOS TCC / system prompts (system dialogs are not in the app's AX tree)
+                              "屏幕录制", "辅助功能", "完全磁盘访问", "隐私与安全性", "打开系统设置",
+                              "允许", "拒绝", "授予", "访问权限", "system settings", "screen recording"]
 
     static func classify(text: String, bbox: [Int], dialogRects: [[Int]], foregroundRect: [Int]? = nil,
                          allowButtonWords: Bool = false,

@@ -41,6 +41,9 @@ enum TextRenderer {
         let dialogs = s.regions.filter { $0.kind == "dialog" }.count
         head += " | dialog=\(dialogs) text=\(s.text.count) shown=\(shown)"
         head += " ui=\(s.ui_elements.count)"
+        if s.state.ax_empty { head += " AX: empty → fallback:ocr" }
+        else if s.state.ax_unreliable { head += " AX: unreliable" }
+        else if s.state.ax_truncated { head += " AX: truncated@\(s.state.ax_node_cap)" }
         if let f = focused {
             head += " focused=\(f.role ?? "?")"
             if let t = f.title, !t.isEmpty { head += " \"\(truncate(t, 30))\"" }

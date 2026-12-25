@@ -89,6 +89,8 @@ struct StateInfo: Codable {
     var ax_unreliable: Bool      // AX bboxes failed bounds validation (common with Electron)
     var ax_dropped: Int          // AX elements dropped because their bbox was outside the frame
     var ax_nodes: Int
+    var ax_empty: Bool          // AX tree returned zero nodes → signal, fall back to OCR text
+    var ax_node_cap: Int        // node cap that was in force for this read
     var windows: [WindowInfo]
     var focused: FocusedInfo?
 }

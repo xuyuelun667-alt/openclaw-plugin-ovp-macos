@@ -58,6 +58,9 @@ func parseInspect(_ args: [String]) -> InspectOptions? {
         case "--no-cache": noCache = true
         case "--headline-only": o.headlineOnly = true
         case "--with-meta": o.withMeta = true
+        case "--node-cap":
+            i += 1
+            if i < args.count, let n = Int(args[i]) { o.nodeCap = n }
         case "--no-preamble": o.includePreamble = false
         case "--no-group": o.groupLines = false
         case "--line-max":
@@ -97,7 +100,7 @@ let rest = Array(argv.dropFirst())
 
 switch cmd {
 case "version":
-    out("ovp 0.2.0")
+    out("ovp 3.0.0")
 
 case "help", "--help", "-h":
     out(usage)
@@ -107,6 +110,33 @@ case "windows":
     for w in list {
         out("\(w.id)\t\(w.app)\t\(w.title.isEmpty ? "-" : w.title)\t[\(Int(w.boundsPt.minX)),\(Int(w.boundsPt.minY)),\(Int(w.boundsPt.width)),\(Int(w.boundsPt.height))]")
     }
+
+case "ax-stable":
+    guard let pid = rest.first.flatMap({ pid_t($0) }) else {
+        out("usage: ovp ax-stable <pid> [--tries N] [--interval-ms N]")
+        exit(1)
+    }
+    let tries = rest.count > 2 ? (Int(rest[2]) ?? 3) : 3
+    let intervalMs = rest.count > 4 ? (Int(rest[4]) ?? 100) : 100
+    let s = mainScreenInfo()
+    var prev: AXSnapshot? = nil
+    var stable = false
+    var changed = 0
+    var lastNodes = 0
+    for _ in 0..<max(2, tries) {
+        let snap = readAX(pid: pid, screen: s, budgetMs: 400, nodeCap: 400)
+        lastNodes = snap.nodes
+        if let p = prev {
+            let a = p.elements.map { "\($0.id)|\($0.bbox)" }
+            let b = snap.elements.map { "\($0.id)|\($0.bbox)" }
+            changed = symmetricDiffCount(a, b)
+            stable = changed == 0
+            if stable { break }
+        }
+        prev = snap
+        usleep(UInt32(max(10, intervalMs) * 1000))
+    }
+    out("{\"stable\": \(stable), \"changed\": \(changed), \"nodes\": \(lastNodes), \"tries\": \(max(2, tries))}")
 
 case "ax-check":
     out("AX trusted: \(AXIsProcessTrusted())")
@@ -201,4 +231,10 @@ case "inspect":
 default:
     err("ovp: unknown command '\(cmd)'\n\n\(usage)")
     exit(2)
+}
+
+
+func symmetricDiffCount(_ a: [String], _ b: [String]) -> Int {
+    let sa = Set(a), sb = Set(b)
+    return sa.symmetricDifference(sb).count
 }
