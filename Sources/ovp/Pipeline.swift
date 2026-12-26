@@ -22,6 +22,7 @@ struct InspectOptions {
     var region: [Int]? = nil
     var withMeta: Bool = false
     var nodeCap: Int? = nil     // overrides the level default (400 fast / 1500 normal)
+    var privacyEnabled: Bool = true
 
     var renderOptions: TextRenderer.Options {
         TextRenderer.Options(maxChars: maxChars, headlineOnly: headlineOnly,
@@ -64,8 +65,10 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
          Int((Double(r.height) * scale).rounded())]
     }
     let frontApp = frontmostAppName()
+    let frontBundle = frontmostBundleId()
     var rawWindows: [RawWindow] = []
     var windows: [WindowInfo] = []
+    var windowBundles: [Int: String] = [:]
     switch opt.target {
     case .screen:
         rawWindows = windowList(onScreenOnly: true, maxLayers: 0)
@@ -78,6 +81,9 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
             }
         }
         for w in rawWindows.prefix(12) {
+            if let bid = NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier {
+                windowBundles[w.id] = bid
+            }
             windows.append(WindowInfo(id: w.id, app: w.app, title: w.title.isEmpty ? nil : truncate(w.title, 80),
                                       layer: w.layer, z: w.z, bounds_pt: [Double(w.boundsPt.minX), Double(w.boundsPt.minY),
                                                                            Double(w.boundsPt.width), Double(w.boundsPt.height)],
@@ -86,6 +92,9 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
     case .window(let id):
         if let w = windowList(onScreenOnly: false).first(where: { $0.id == id }) {
             rawWindows = [w]
+            if let bid = NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier {
+                windowBundles[w.id] = bid
+            }
             windows = [WindowInfo(id: w.id, app: w.app, title: w.title.isEmpty ? nil : truncate(w.title, 80),
                                   layer: w.layer, z: 0,
                                   bounds_pt: [Double(w.boundsPt.minX), Double(w.boundsPt.minY),
@@ -136,16 +145,17 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
     }
     mark("ax", t)
 
-    // 4. OCR (cacheable by raw-pixel hash)
+    // 4. OCR (cacheable by raw-pixel hash; persisted only after privacy check)
     t = Date()
     var cacheInfo = CacheInfo(ocr: opt.noCache ? "disabled" : "miss", state: "disabled")
+    var ocrCacheMiss = false
     var items: [OCRItem] = []
     if let hit = opt.noCache ? nil : cache.getOCR(cap.image.sha256) {
         items = hit
         cacheInfo.ocr = "hit"
     } else {
         items = ocr.recognize(cap.cgImage, fast: false)
-        if !opt.noCache { cache.putOCR(cap.image.sha256, items) }
+        ocrCacheMiss = !opt.noCache
         cacheInfo.ocr = opt.noCache ? "disabled" : "miss"
     }
     mark("ocr", t)
@@ -174,6 +184,41 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
                              cls: "normal", noise: noise ? true : nil))
     }
     var text = kept
+
+    // 5a. privacy redaction (before region assignment, hashing, caching, and rendering)
+    let secureStripped = PrivacyRedactor.stripSecureFields(&ax.elements)
+    var redaction = RedactionStats(redactedRegions: 0, redactedItems: 0, redactedText: secureStripped)
+    if opt.privacyEnabled {
+        let privacyCfg = PrivacyConfig.load()
+        let activeBundle: String?
+        switch opt.target {
+        case .file: activeBundle = nil
+        case .window(let id): activeBundle = windowBundles[id]
+        case .screen: activeBundle = frontBundle
+        }
+        redaction = PrivacyRedactor.apply(
+            config: privacyCfg,
+            target: opt.target,
+            windows: windows,
+            windowBundles: windowBundles,
+            frontApp: appName,
+            frontBundle: activeBundle,
+            mainScreen: mainScreenInfo(),
+            frameScreen: cap.screen,
+            imageWidth: cap.image.width,
+            imageHeight: cap.image.height,
+            text: &text,
+            ui: &ax.elements,
+            focused: &ax.focused,
+            dialogs: &ax.dialogs,
+            windowTitle: &windowTitle
+        )
+        redaction.redactedText += secureStripped
+    }
+    // Only persist raw OCR when nothing was redacted, so secrets never reach disk cache.
+    if ocrCacheMiss && !redaction.hasRedaction {
+        cache.putOCR(cap.image.sha256, items)
+    }
 
     t = Date()
     var regions = RegionFinder.detect(bitmap: cap.bitmap, screen: cap.screen, frontApp: appName,
@@ -235,10 +280,16 @@ func inspect(_ opt: InspectOptions, cache: StateCache, ocr: OCREngine) throws ->
                           ax_unreliable: ax.unreliable, ax_dropped: ax.dropped, ax_nodes: ax.nodes,
                           ax_empty: ax.available && ax.nodes == 0,
                           ax_node_cap: opt.nodeCap ?? (opt.level == "fast" ? 400 : 1500),
-                          windows: windows, focused: ax.focused)
+                          windows: windows, focused: ax.focused,
+                          redacted_items: redaction.redactedItems,
+                          redacted_regions: redaction.redactedRegions,
+                          redacted_text: redaction.redactedText)
 
     let hash = computeStateHash(imageSHA: cap.image.sha256, level: opt.level,
-                                windows: windows, text: text, ui: ax.elements)
+                                windows: windows, text: text, ui: ax.elements,
+                                redactedRegions: redaction.redactedRegions,
+                                redactedItems: redaction.redactedItems,
+                                redactedText: redaction.redactedText)
 
     // 8. state cache
     var cachedHit = false

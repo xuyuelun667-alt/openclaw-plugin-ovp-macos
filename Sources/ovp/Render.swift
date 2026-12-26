@@ -9,6 +9,27 @@ import Foundation
 enum TextRenderer {
 
     static let preamble = "You are a text-only model. Do not call view_image. Visual information has been preprocessed by OVP and is provided below."
+    static let privacyPreamble = "Some regions are hidden by the user; do not infer or reconstruct them."
+
+    private static func hasRedaction(_ s: VisualState) -> Bool {
+        s.state.redacted_regions > 0 || s.state.redacted_items > 0 || s.state.redacted_text > 0
+    }
+
+    private static func preambleLine(_ s: VisualState) -> String {
+        hasRedaction(s) ? preamble + " " + privacyPreamble : preamble
+    }
+
+    private static func privacyLine(_ s: VisualState) -> String {
+        "PRIVACY: hidden_regions=\(s.state.redacted_regions) hidden_items=\(s.state.redacted_items) redacted_text=\(s.state.redacted_text)"
+    }
+
+    private static func headlinePrivacyPart(_ s: VisualState) -> String {
+        var parts: [String] = []
+        if s.state.redacted_regions > 0 { parts.append("\(s.state.redacted_regions)r") }
+        if s.state.redacted_items > 0 { parts.append("\(s.state.redacted_items)i") }
+        if s.state.redacted_text > 0 { parts.append("\(s.state.redacted_text)t") }
+        return parts.isEmpty ? "" : " | privacy=\(parts.joined(separator: "/"))"
+    }
 
     struct Options {
         var maxChars: Int = 500
@@ -27,11 +48,10 @@ enum TextRenderer {
         if let r = o.region { return renderRegion(s, r, o) }
 
         var out: [String] = []
-        if o.includePreamble { out.append(preamble) }
+        if o.includePreamble { out.append(preambleLine(s)) }
 
         let m = s.meta
         let shown = m.hidden.text_lines_shown
-        let hidden = m.hidden.text_lines_hidden
         let focused = s.state.focused
 
         // ---- headline: the one line that must carry the answer-bearing facts ----
@@ -51,10 +71,12 @@ enum TextRenderer {
         head += " | alert=\(m.class_counts.alert) error=\(m.class_counts.error) focus=\(m.class_counts.focus)"
         head += " result=\(m.class_counts.result) fg=\(m.class_counts.foreground)"
         head += " | truncated=\(m.truncated)"
+        head += headlinePrivacyPart(s)
         out.append(head)
 
         if o.headlineOnly {
             out.append(moreLine(s, o))
+            if hasRedaction(s) { out.append(privacyLine(s)) }
             return clamp(out, o.maxChars)
         }
 
@@ -100,6 +122,9 @@ enum TextRenderer {
             out.append("META: \(m.level) \(m.latency_ms)ms cov=\(f2(m.coverage)) conf=\(f2(m.confidence)) "
                        + "cache=\(m.cache.ocr)/\(m.cache.state) hash=\(shortHash(s.state_hash)) ~\(m.tokens_est)t")
         }
+        if hasRedaction(s) {
+            out.append(privacyLine(s))
+        }
         return clamp(out, o.maxChars)
     }
 
@@ -107,7 +132,7 @@ enum TextRenderer {
 
     private static func renderGrep(_ s: VisualState, _ pat: String, _ o: Options) -> String {
         var out: [String] = []
-        if o.includePreamble { out.append(preamble) }
+        if o.includePreamble { out.append(preambleLine(s)) }
         let lower = pat.lowercased()
         let direct = s.text.filter { $0.text.lowercased().contains(lower) }
         // a label alone is rarely the answer ("总营收" vs its value) - pull in what sits next to it
@@ -131,12 +156,13 @@ enum TextRenderer {
         if hits.isEmpty && uiHits.isEmpty {
             out.append("  no match. try a shorter substring, or --max-chars/--region for the full state.")
         }
+        if hasRedaction(s) { out.append(privacyLine(s)) }
         return clamp(out, max(o.maxChars, 800))
     }
 
     private static func renderRegion(_ s: VisualState, _ r: [Int], _ o: Options) -> String {
         var out: [String] = []
-        if o.includePreamble { out.append(preamble) }
+        if o.includePreamble { out.append(preambleLine(s)) }
         func hit(_ b: [Int]) -> Bool {
             !(b[0] + b[2] < r[0] || b[0] > r[0] + r[2] || b[1] + b[3] < r[1] || b[1] > r[1] + r[3])
         }
@@ -148,6 +174,7 @@ enum TextRenderer {
         for t in texts.prefix(40) { out.append("  " + oneLine(t, o, withTag: true)) }
         for u in uis.prefix(20) { out.append("  " + oneUI(u)) }
         if texts.isEmpty && uis.isEmpty { out.append("  nothing in that rect.") }
+        if hasRedaction(s) { out.append(privacyLine(s)) }
         return clamp(out, max(o.maxChars, 800))
     }
 
@@ -232,7 +259,9 @@ enum TextRenderer {
     private static func oneUI(_ u: UIElement) -> String {
         var d = "\(u.type)"
         if let t = u.title, !t.isEmpty { d += " \"\(truncate(t, 40))\"" }
-        if let v = u.value, !v.isEmpty, u.type == "text_field" || u.type == "text_area" { d += " val=\"\(truncate(v, 40))\"" }
+        if let v = u.value, !v.isEmpty,
+           u.role != "AXSecureTextField", u.type != "secure_text_field",
+           u.type == "text_field" || u.type == "text_area" { d += " val=\"\(truncate(v, 40))\"" }
         d += " [\(u.bbox.map(String.init).joined(separator: ","))]"
         if let a = u.actions, !a.isEmpty { d += " act=\(a.prefix(3).joined(separator: ","))" }
         return d
@@ -248,7 +277,7 @@ enum TextRenderer {
         var out: [String] = []
         var used = 0
         for l in lines {
-            let essential = l.hasPrefix("MORE:") || l.hasPrefix("META:") || l.hasPrefix("HEADLINE:") || l.hasPrefix("ESCALATE:")
+            let essential = l.hasPrefix("MORE:") || l.hasPrefix("META:") || l.hasPrefix("HEADLINE:") || l.hasPrefix("ESCALATE:") || l.hasPrefix("PRIVACY:")
             let cost = l.count + 1
             if !essential && used + cost > maxChars { continue }
             if used + cost > maxChars + 200 { break }

@@ -1,7 +1,8 @@
-# OVP — give a text-only agent eyes on macOS
+# OVP (Open Visual Preprocessor) — give a text-only agent eyes on macOS
 
 ![OVP — a screenshot in, ~350 tokens of structured text out](docs/hero.svg)
 
+![Version](https://img.shields.io/badge/version-0.4.0-blue)
 ![Tests](https://img.shields.io/badge/tests-16%20passing-brightgreen)
 ![Engine deps](https://img.shields.io/badge/engine%20deps-none-brightgreen)
 
@@ -241,11 +242,50 @@ heuristic and never labelled with semantics.
 - **Electron apps**: some report invalid Accessibility geometry; those rects are dropped and the state
   says `ax_unreliable=true` instead of reporting wrong coordinates.
 
-## Privacy
+## Use from any agent (MCP)
 
-Everything above runs locally. The plugin never calls a network API. Escalation is opt-in: the state
-*flags* that a vision model would help, and you (or the agent) decide whether to send the image
-anywhere.
+`ovp mcp` exposes OVP as a newline-delimited JSON-RPC 2.0 MCP server over stdio (stdout carries only JSON; logs go to stderr). It runs the same in-process pipeline and privacy redactor as the CLI.
+
+- **Gemini CLI** (`~/.gemini/settings.json`):
+
+```json
+{
+  "mcpServers": {
+    "ovp": {
+      "command": "<repo>/bin/ovp",
+      "args": ["mcp"],
+      "timeout": 30000
+    }
+  }
+}
+```
+
+- **OpenClaw**:
+
+```bash
+openclaw mcp add ovp --command <repo>/bin/ovp --arg mcp
+openclaw mcp doctor ovp --probe
+```
+
+Exposed tools (4): `ovp_inspect` (screen / window / file → Visual State), `ovp_windows` (list on-screen windows), `ovp_ax_stable` (`pid` → AX stability JSON), and `ovp_privacy_list` (read-only privacy rules).
+
+## Privacy / redaction
+
+Everything runs locally with no network calls, and escalation stays opt-in. Before region assignment, `state_hash` (`v4-privacy`), caching, or rendering, OVP applies rules from `~/.config/ovp/privacy.json` (`schema: "ovp.privacy/1"`):
+
+1. **App / window**: exact or wildcard (`bank*`) match on app name or bundle ID hides all text and UI elements in that window.
+2. **Region**: `rect: [x,y,w,h]` (screen px, global or app-bound) drops intersecting text and UI elements.
+3. **Patterns**: OCR text and UI values are redacted for card (`[redacted:card]`), Chinese ID (`[redacted:id]`), phone (`[redacted:phone]`), email (`[redacted:email]`), token (`[redacted:token]`), and `password=...` (`[redacted:password]`).
+
+`AXSecureTextField` values are **always** stripped (hardcoded). When redaction runs, the output adds a preamble notice, a `privacy=` segment in `HEADLINE:`, and a trailing `PRIVACY: hidden_regions=<n> hidden_items=<m> redacted_text=<k>` line.
+
+```bash
+ovp privacy list
+ovp privacy add --app Mail [--bundle <id>] [--rect x,y,w,h] [--pattern <kind>]
+ovp privacy remove <index>
+ovp privacy pick --app Mail        # interactive screencapture -i region picker
+ovp inspect --screen --privacy off # debug only (default is on)
+```
 
 ## Architecture
 
@@ -265,11 +305,13 @@ openclaw-plugin-ovp-macos
 │   ├── Render.swift         the contract renderer (priority + truncation + queries)
 │   ├── Pipeline.swift       orchestration, coverage/confidence, escalation decision
 │   ├── Cache.swift          two-level cache (raw-pixel hash, state hash)
-│   └── Daemon.swift         unix-socket resident process (keeps the Vision model warm)
+│   ├── Daemon.swift         unix-socket resident process (keeps the Vision model warm)
+│   ├── Privacy.swift        redaction rules, regex/rect/app filters, `ovp privacy` CLI
+│   └── MCP.swift            stdio JSON-RPC 2.0 MCP server (`ovp mcp`)
 └── scripts/                 build-engine.sh, doctor.sh
 ```
 
-The engine is also a plain CLI (`ovp inspect …`, `ovp windows`, `ovp ax-check`), usable without the
+The engine is also a plain CLI (`ovp inspect …`, `ovp windows`, `ovp ax-check`, `ovp privacy …`, `ovp mcp`), usable without the
 plugin. Two operational notes worth knowing:
 
 - **A resident daemon keeps the OCR model warm** (first call after boot ≈0.7 s, warm calls

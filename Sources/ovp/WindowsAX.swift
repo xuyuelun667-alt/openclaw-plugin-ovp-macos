@@ -107,7 +107,8 @@ func axRoleType(_ role: String, subrole: String?) -> String {
     case "AXMenu": return "menu"
     case "AXCheckBox": return "checkbox"
     case "AXRadioButton": return "radio_button"
-    case "AXTextField": return "text_field"
+    case "AXTextField": return subrole == "AXSecureTextField" ? "secure_text_field" : "text_field"
+    case "AXSecureTextField": return "secure_text_field"
     case "AXTextArea": return "text_area"
     case "AXStaticText": return "static_text"
     case "AXComboBox": return "combo_box"
@@ -181,7 +182,7 @@ func readAX(pid: pid_t, screen: ScreenInfo, budgetMs: Int, nodeCap: Int, restric
         let type = axRoleType(role, subrole: subrole)
         let title = axString(el, kAXTitleAttribute) ?? axString(el, kAXDescriptionAttribute)
         var value: String? = nil
-        if subrole != "AXSecureTextField" && type != "close_button" {
+        if role != "AXSecureTextField" && subrole != "AXSecureTextField" && type != "secure_text_field" && type != "close_button" {
             if let v = axString(el, kAXValueAttribute) { value = truncate(v, 120) }
         }
         let interesting = !(title == nil && value == nil) ||
@@ -222,6 +223,42 @@ func readAX(pid: pid_t, screen: ScreenInfo, budgetMs: Int, nodeCap: Int, restric
 
 func frontmostPid() -> pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 }
 func frontmostAppName() -> String? { NSWorkspace.shared.frontmostApplication?.localizedName }
+func frontmostBundleId() -> String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
 func pidForApp(named name: String) -> pid_t? {
     NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "") == name || ($0.bundleIdentifier ?? "") == name }?.processIdentifier
+}
+
+struct AXStabilityResult: Codable {
+    var stable: Bool
+    var changed: Int
+    var nodes: Int
+    var tries: Int
+}
+
+func symmetricDiffCount(_ a: [String], _ b: [String]) -> Int {
+    let sa = Set(a), sb = Set(b)
+    return sa.symmetricDifference(sb).count
+}
+
+func checkAXStability(pid: pid_t, tries: Int = 3, intervalMs: Int = 100) -> AXStabilityResult {
+    let nTries = max(2, tries)
+    let s = mainScreenInfo()
+    var prev: AXSnapshot? = nil
+    var stable = false
+    var changed = 0
+    var lastNodes = 0
+    for _ in 0..<nTries {
+        let snap = readAX(pid: pid, screen: s, budgetMs: 400, nodeCap: 400)
+        lastNodes = snap.nodes
+        if let p = prev {
+            let a = p.elements.map { "\($0.id)|\($0.bbox)" }
+            let b = snap.elements.map { "\($0.id)|\($0.bbox)" }
+            changed = symmetricDiffCount(a, b)
+            stable = changed == 0
+            if stable { break }
+        }
+        prev = snap
+        usleep(UInt32(max(10, intervalMs) * 1000))
+    }
+    return AXStabilityResult(stable: stable, changed: changed, nodes: lastNodes, tries: nTries)
 }

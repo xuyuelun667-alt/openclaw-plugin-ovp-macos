@@ -8,13 +8,15 @@ func out(_ s: String) { FileHandle.standardOutput.write(Data((s + "\n").utf8)) }
 func err(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
 
 let usage = """
-ovp — OpenClaw Visual Preprocessor (Phase 1)
+ovp — Open Visual Preprocessor
 
 USAGE
   ovp inspect <file>                     inspect an image file
   ovp inspect --screen                   inspect the current main display
   ovp inspect --window <window_id>       inspect one window (window ids from `ovp windows`)
   ovp windows                            list on-screen windows (id, app, title, bounds)
+  ovp mcp                                run MCP stdio server (JSON-RPC 2.0)
+  ovp privacy list|add|remove|pick       manage privacy redaction rules (~/.config/ovp/privacy.json)
   ovp daemon [--stop|--status]           manage the resident process (keeps Vision warm)
   ovp cache stats|clear                  cache inspection / invalidation
   ovp ax-check                           accessibility trust + AX tree size per app
@@ -28,6 +30,7 @@ OPTIONS (inspect)
   --headline-only         ultra-cheap: preamble + headline + follow-up contract only
   --grep <substring>      query the cached state for matching text/ui (no re-capture)
   --region x,y,w,h        query the cached state inside a rect (no re-capture)
+  --privacy on|off        toggle privacy redaction (default on; off is for debugging only)
   --line-max N            per-line text cap (default 120)
   --no-group              one line per OCR item instead of grouped region lines
   --no-preamble           omit the "text-only model / do not call view_image" preamble
@@ -74,6 +77,13 @@ func parseInspect(_ args: [String]) -> InspectOptions? {
         case "--region":
             i += 1
             if i < args.count { o.region = args[i].split(separator: ",").compactMap { Int($0) } }
+        case "--privacy":
+            i += 1
+            if i < args.count {
+                let mode = args[i].lowercased()
+                if mode == "off" { o.privacyEnabled = false }
+                else if mode == "on" { o.privacyEnabled = true }
+            }
         default:
             if !a.hasPrefix("--"), target == nil { target = .file((a as NSString).expandingTildeInPath) }
         }
@@ -102,7 +112,13 @@ let rest = Array(argv.dropFirst())
 
 switch cmd {
 case "version":
-    out("ovp 0.3.1")
+    out("ovp 0.4.0")
+
+case "mcp":
+    runMCPServer()
+
+case "privacy":
+    handlePrivacyCLI(rest)
 
 case "help", "--help", "-h":
     out(usage)
@@ -120,25 +136,8 @@ case "ax-stable":
     }
     let tries = rest.count > 2 ? (Int(rest[2]) ?? 3) : 3
     let intervalMs = rest.count > 4 ? (Int(rest[4]) ?? 100) : 100
-    let s = mainScreenInfo()
-    var prev: AXSnapshot? = nil
-    var stable = false
-    var changed = 0
-    var lastNodes = 0
-    for _ in 0..<max(2, tries) {
-        let snap = readAX(pid: pid, screen: s, budgetMs: 400, nodeCap: 400)
-        lastNodes = snap.nodes
-        if let p = prev {
-            let a = p.elements.map { "\($0.id)|\($0.bbox)" }
-            let b = snap.elements.map { "\($0.id)|\($0.bbox)" }
-            changed = symmetricDiffCount(a, b)
-            stable = changed == 0
-            if stable { break }
-        }
-        prev = snap
-        usleep(UInt32(max(10, intervalMs) * 1000))
-    }
-    out("{\"stable\": \(stable), \"changed\": \(changed), \"nodes\": \(lastNodes), \"tries\": \(max(2, tries))}")
+    let res = checkAXStability(pid: pid, tries: tries, intervalMs: intervalMs)
+    out("{\"stable\": \(res.stable), \"changed\": \(res.changed), \"nodes\": \(res.nodes), \"tries\": \(res.tries)}")
 
 case "ax-check":
     out("AX trusted: \(AXIsProcessTrusted())")
@@ -255,7 +254,7 @@ case "inspect":
     }(), level: opt.level, max_chars: opt.maxChars, no_cache: opt.noCache,
         headline_only: opt.headlineOnly, no_preamble: !opt.includePreamble,
         line_max: opt.lineMax, no_group: !opt.groupLines, grep: opt.grep, region: opt.region,
-        with_meta: opt.withMeta)
+        with_meta: opt.withMeta, privacy_off: !opt.privacyEnabled, node_cap: opt.nodeCap)
 
     func runLocal() {
         do {
@@ -288,10 +287,4 @@ case "inspect":
 default:
     err("ovp: unknown command '\(cmd)'\n\n\(usage)")
     exit(2)
-}
-
-
-func symmetricDiffCount(_ a: [String], _ b: [String]) -> Int {
-    let sa = Set(a), sb = Set(b)
-    return sa.symmetricDifference(sb).count
 }

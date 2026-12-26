@@ -16,6 +16,8 @@ struct DaemonRequest: Codable {
     var grep: String?
     var region: [Int]?
     var with_meta: Bool?
+    var privacy_off: Bool?
+    var node_cap: Int?
 }
 
 struct DaemonResponse: Codable {
@@ -139,6 +141,8 @@ final class Daemon {
                 opt.grep = req.grep
                 opt.region = req.region
                 opt.withMeta = req.with_meta ?? false
+                opt.privacyEnabled = !(req.privacy_off ?? false)
+                opt.nodeCap = req.node_cap
                 let out = try inspect(opt, cache: cache, ocr: ocr)
                 served += 1
                 if out.state.meta.cache.ocr == "hit" { ocrHits += 1 }

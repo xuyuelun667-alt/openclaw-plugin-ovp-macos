@@ -93,6 +93,68 @@ struct StateInfo: Codable {
     var ax_node_cap: Int        // node cap that was in force for this read
     var windows: [WindowInfo]
     var focused: FocusedInfo?
+    var redacted_items: Int = 0
+    var redacted_regions: Int = 0
+    var redacted_text: Int = 0
+
+    enum CodingKeys: String, CodingKey {
+        case app, window_title, accessibility, ax_available, ax_truncated
+        case ax_unreliable, ax_dropped, ax_nodes, ax_empty, ax_node_cap
+        case windows, focused, redacted_items, redacted_regions, redacted_text
+    }
+
+    init(
+        app: String?,
+        window_title: String?,
+        accessibility: String,
+        ax_available: Bool,
+        ax_truncated: Bool,
+        ax_unreliable: Bool,
+        ax_dropped: Int,
+        ax_nodes: Int,
+        ax_empty: Bool,
+        ax_node_cap: Int,
+        windows: [WindowInfo],
+        focused: FocusedInfo?,
+        redacted_items: Int = 0,
+        redacted_regions: Int = 0,
+        redacted_text: Int = 0
+    ) {
+        self.app = app
+        self.window_title = window_title
+        self.accessibility = accessibility
+        self.ax_available = ax_available
+        self.ax_truncated = ax_truncated
+        self.ax_unreliable = ax_unreliable
+        self.ax_dropped = ax_dropped
+        self.ax_nodes = ax_nodes
+        self.ax_empty = ax_empty
+        self.ax_node_cap = ax_node_cap
+        self.windows = windows
+        self.focused = focused
+        self.redacted_items = redacted_items
+        self.redacted_regions = redacted_regions
+        self.redacted_text = redacted_text
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        window_title = try c.decodeIfPresent(String.self, forKey: .window_title)
+        accessibility = try c.decode(String.self, forKey: .accessibility)
+        ax_available = try c.decode(Bool.self, forKey: .ax_available)
+        ax_truncated = try c.decode(Bool.self, forKey: .ax_truncated)
+        ax_unreliable = try c.decode(Bool.self, forKey: .ax_unreliable)
+        ax_dropped = try c.decode(Int.self, forKey: .ax_dropped)
+        ax_nodes = try c.decode(Int.self, forKey: .ax_nodes)
+        ax_empty = try c.decode(Bool.self, forKey: .ax_empty)
+        ax_node_cap = try c.decode(Int.self, forKey: .ax_node_cap)
+        windows = try c.decode([WindowInfo].self, forKey: .windows)
+        focused = try c.decodeIfPresent(FocusedInfo.self, forKey: .focused)
+        redacted_items = try c.decodeIfPresent(Int.self, forKey: .redacted_items) ?? 0
+        redacted_regions = try c.decodeIfPresent(Int.self, forKey: .redacted_regions) ?? 0
+        redacted_text = try c.decodeIfPresent(Int.self, forKey: .redacted_text) ?? 0
+    }
 }
 
 struct WindowInfo: Codable {
@@ -169,9 +231,10 @@ func encodeJSON<T: Encodable>(_ v: T, pretty: Bool) -> String {
 
 /// Components that define "the same visual state".
 func computeStateHash(imageSHA: String, level: String, windows: [WindowInfo],
-                      text: [TextItem], ui: [UIElement]) -> String {
-    // the salt invalidates cached states whenever classification/render semantics change
-    var parts: [String] = ["v2-priority-render", level, imageSHA]
+                      text: [TextItem], ui: [UIElement],
+                      redactedRegions: Int = 0, redactedItems: Int = 0, redactedText: Int = 0) -> String {
+    // the salt invalidates cached states whenever classification/render/privacy semantics change
+    var parts: [String] = ["v4-privacy", level, imageSHA, "p:\(redactedRegions):\(redactedItems):\(redactedText)"]
     for w in windows.sorted(by: { $0.id < $1.id }) {
         parts.append("w:\(w.id):\(w.app):\(w.title ?? ""):\(w.bounds_pt.map { Int($0) })")
     }

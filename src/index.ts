@@ -72,7 +72,7 @@ function normalizeParams(params: unknown): ToolParams {
 
 export default definePluginEntry({
   id: PLUGIN_ID,
-  name: "OVP Visual Preprocessor (macOS)",
+  name: "Open Visual Preprocessor (macOS)",
   description:
     "Local visual input substitute for text-only agents: Apple Vision OCR + Accessibility structure -> compact, priority-ranked Visual State.",
   register(api) {
@@ -194,7 +194,7 @@ export default definePluginEntry({
     // Wiring is the step people miss, so it gets a command instead of a README paragraph.
     api.registerCli(
       async ({ program }) => {
-        const ovp = program.command("ovp").description("OVP Visual Preprocessor (macOS): setup and diagnostics");
+        const ovp = program.command("ovp").description("Open Visual Preprocessor (macOS): setup and diagnostics");
 
         ovp
           .command("setup")
@@ -243,7 +243,7 @@ export default definePluginEntry({
         descriptors: [
           {
             name: "ovp",
-            description: "OVP Visual Preprocessor (macOS): setup and diagnostics",
+            description: "Open Visual Preprocessor (macOS): setup and diagnostics",
             hasSubcommands: true,
           },
         ],
