@@ -1,23 +1,67 @@
-# OVP (Open Visual Preprocessor) — give a text-only agent eyes on macOS
+# OVP — Open Visual Preprocessor
+
+**Give a text-only agent eyes on macOS — locally, in ~350 tokens.**
 
 ![OVP — a screenshot in, ~350 tokens of structured text out](docs/hero.svg)
 
 ![Version](https://img.shields.io/badge/version-0.4.0-blue)
 ![Tests](https://img.shields.io/badge/tests-16%20passing-brightgreen)
 ![Engine deps](https://img.shields.io/badge/engine%20deps-none-brightgreen)
+![Interface](https://img.shields.io/badge/interface-CLI%20%2B%20MCP%20%2B%20OpenClaw%20plugin-blueviolet)
 
-<sub>macOS · MIT · [CI](https://github.com/xuyuelun667-alt/openclaw-plugin-ovp-macos/actions/workflows/ci.yml)</sub>
+<sub>macOS · MIT · one Swift binary · no model weights · no network · [CI](https://github.com/xuyuelun667-alt/openclaw-plugin-ovp-macos/actions/workflows/ci.yml)</sub>
 
-**Your agent can't see. Paste a screenshot and it fails, then burns a dozen tool calls trying to OCR it itself. OVP replaces that whole detour with ~350 tokens of structured text — computed locally, in under half a second, with coordinates.**
+Your agent can't see. Paste a screenshot and it fails, then burns a dozen tool calls trying to OCR
+it itself. OVP replaces that whole detour with ~350 tokens of structured text — computed locally,
+in under half a second, with coordinates.
 
-An [OpenClaw](https://github.com/openclaw/openclaw) plugin (macOS) that turns a screenshot, a single
-window, or the live screen into a **compact, priority-ranked Visual State** using Apple Vision OCR,
-`CGWindowList`, and the Accessibility API — and injects it as the agent's image input.
+It turns a screenshot, a single window, or the live screen into a **compact, priority-ranked
+Visual State** using Apple Vision OCR, `CGWindowList`, and the Accessibility API.
+
+**Not just OpenClaw.** OVP is a standalone binary with three front doors:
+
+| Front door | Command | Works with |
+|---|---|---|
+| **MCP server** | `ovp mcp` (stdio JSON-RPC 2.0) | Claude Desktop, Cursor, Gemini CLI, OpenClaw, any MCP client |
+| **CLI** | `ovp inspect --screen` | scripts, cron, anything with a shell |
+| **OpenClaw plugin** | `openclaw plugins install …` | injects into OpenClaw's image pipeline automatically |
+
+## Quick start
+
+One prebuilt universal binary (arm64 + x86_64), no build step:
+
+```bash
+git clone https://github.com/xuyuelun667-alt/openclaw-plugin-ovp-macos
+export OVP="$PWD/openclaw-plugin-ovp-macos/bin/ovp"
+"$OVP" inspect --screen | head -5      # first run: grants Accessibility + Screen Recording
+```
+
+**As an MCP server** — add this to your client's MCP config:
+
+```json
+{
+  "mcpServers": {
+    "ovp": { "command": "/absolute/path/to/openclaw-plugin-ovp-macos/bin/ovp", "args": ["mcp"] }
+  }
+}
+```
+
+- Claude Desktop — `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Cursor — `~/.cursor/mcp.json`
+- Gemini CLI — `~/.gemini/settings.json`
+- OpenClaw — `openclaw mcp add ovp --command <repo>/bin/ovp --arg mcp` → `openclaw mcp doctor ovp --probe`
+
+Tools exposed: `ovp_inspect` · `ovp_windows` · `ovp_ax_stable` · `ovp_privacy_list`.
+
+**As the OpenClaw plugin** (auto-injects into every image the agent receives):
 
 ```bash
 openclaw plugins install clawhub:@xuyuelun667-alt/ovp-macos
 openclaw ovp setup          # wires it up + checks permissions
 ```
+
+> macOS permissions (Accessibility + Screen Recording) go to the app that launches OVP — Claude
+> Desktop, Cursor, Terminal, or the OpenClaw gateway process. Child processes inherit them.
 
 ## See it in 15 seconds
 
@@ -123,7 +167,7 @@ Two findings worth the read: the VLM **reconstructed a line that was clipped to 
 check the pixels. And with an unbounded "list all the text" prompt it **timed out twice** on a dense
 screenshot. Use it as an *escalation*, not as the default. That is exactly what `ESCALATE:` is for.
 
-## Install
+## Install (OpenClaw plugin)
 
 ```bash
 # ClawHub (once the release passes review)
@@ -244,30 +288,16 @@ heuristic and never labelled with semantics.
 
 ## Use from any agent (MCP)
 
-`ovp mcp` exposes OVP as a newline-delimited JSON-RPC 2.0 MCP server over stdio (stdout carries only JSON; logs go to stderr). It runs the same in-process pipeline and privacy redactor as the CLI.
+`ovp mcp` exposes OVP as a newline-delimited JSON-RPC 2.0 MCP server over stdio (stdout carries only JSON; logs go to stderr). It runs the same in-process pipeline and privacy redactor as the CLI — no OpenClaw install, no Python, no API key. Config snippets for Claude Desktop, Cursor, Gemini CLI and OpenClaw are in [Quick start](#quick-start).
 
-- **Gemini CLI** (`~/.gemini/settings.json`):
+| Tool | Input | Returns |
+|---|---|---|
+| `ovp_inspect` | `target` (`screen` / `window` / `file`), optional `window_id`, `region`, `grep`, `max_chars`, `level`, `headline_only`, `path` | the same compact Visual State text as `ovp inspect` |
+| `ovp_windows` | — | on-screen windows: id, app, title, bounds |
+| `ovp_ax_stable` | `pid` | `{stable, changed, nodes}` from two AX reads |
+| `ovp_privacy_list` | — | active privacy rules (read-only) |
 
-```json
-{
-  "mcpServers": {
-    "ovp": {
-      "command": "<repo>/bin/ovp",
-      "args": ["mcp"],
-      "timeout": 30000
-    }
-  }
-}
-```
-
-- **OpenClaw**:
-
-```bash
-openclaw mcp add ovp --command <repo>/bin/ovp --arg mcp
-openclaw mcp doctor ovp --probe
-```
-
-Exposed tools (4): `ovp_inspect` (screen / window / file → Visual State), `ovp_windows` (list on-screen windows), `ovp_ax_stable` (`pid` → AX stability JSON), and `ovp_privacy_list` (read-only privacy rules).
+Protocol notes: newline-delimited JSON; `initialize` echoes protocol `2024-11-05`; logs go to stderr so stdout stays parseable. The server is stateless per call — it shares the same daemon/cache as the CLI.
 
 ## Privacy / redaction
 

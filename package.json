@@ -1,7 +1,7 @@
 {
   "name": "@xuyuelun667-alt/ovp-macos",
   "version": "0.4.0",
-  "description": "macOS visual input substitute for text-only agents: local Apple Vision OCR + Accessibility structure -> compact, priority-ranked Visual State for OpenClaw.",
+  "description": "Give text-only agents eyes on macOS: local Apple Vision OCR + Accessibility structure -> compact, priority-ranked Visual State. CLI, MCP server, OpenClaw plugin.",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -12,7 +12,12 @@
     "ocr",
     "accessibility",
     "screenshot",
-    "computer-use"
+    "computer-use",
+    "mcp",
+    "mcp-server",
+    "claude-desktop",
+    "cursor",
+    "ai-agent"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
